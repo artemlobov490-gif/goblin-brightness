@@ -1,4 +1,4 @@
-const { Plugin, setIcon } = require('obsidian');
+const { Plugin, setIcon, Notice, Platform } = require('obsidian');
 
 module.exports = class GoblinBrightnessPlugin extends Plugin {
   async onload() {
@@ -12,6 +12,74 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
     progressBar.className = 'goblin-read-progress';
     document.body.appendChild(progressBar);
     this.progressBar = progressBar;
+
+    // Свайп сверху вниз запускается ТОЛЬКО на мобильных/планшетах (на MacBook полностью отключен)
+    if (!Platform.isDesktopApp) {
+      const pullPill = document.createElement('div');
+      pullPill.textContent = '↻ Fit Sync';
+      Object.assign(pullPill.style, {
+        position: 'fixed', top: '14px', left: '50%',
+        transform: 'translate(-50%, -60px)', opacity: '0',
+        padding: '6px 14px', borderRadius: '99px',
+        background: 'rgba(18, 26, 22, 0.95)', border: '1px solid #5e9c7c',
+        color: '#a8d1bc', fontSize: '12px', zIndex: '10001',
+        transition: 'transform 0.18s ease, opacity 0.18s ease', pointerEvents: 'none'
+      });
+      document.body.appendChild(pullPill);
+      this.pullPill = pullPill;
+
+      let startY = 0, startX = 0, canPull = false, readyToSync = false;
+
+      this.onTouchStart = (e) => {
+        if (e.touches.length !== 1) return;
+        const scroller = e.target.closest('.cm-scroller, .markdown-preview-view');
+        if (!scroller || scroller.scrollTop > 5) {
+          canPull = false;
+          return;
+        }
+        canPull = true;
+        readyToSync = false;
+        startY = e.touches[0].clientY;
+        startX = e.touches[0].clientX;
+      };
+
+      this.onTouchMove = (e) => {
+        if (!canPull || e.touches.length !== 1) return;
+        const dy = e.touches[0].clientY - startY;
+        const dx = Math.abs(e.touches[0].clientX - startX);
+        if (dy > 35 && dx < 60) {
+          const shift = Math.min(20, (dy - 35) * 0.35);
+          pullPill.style.transform = `translate(-50%, ${shift}px)`;
+          pullPill.style.opacity = dy > 95 ? '1' : '0.55';
+          readyToSync = dy > 95;
+        } else {
+          pullPill.style.transform = 'translate(-50%, -60px)';
+          pullPill.style.opacity = '0';
+          readyToSync = false;
+        }
+      };
+
+      this.onTouchEnd = () => {
+        if (canPull && readyToSync) {
+          const fitCmd = Object.keys(this.app.commands.commands).find(
+            (id) => id.toLowerCase().includes('fit') && id.toLowerCase().includes('sync')
+          );
+          if (fitCmd) {
+            this.app.commands.executeCommandById(fitCmd);
+          } else {
+            new Notice('Команда Fit: Sync не найдена');
+          }
+        }
+        canPull = false;
+        readyToSync = false;
+        pullPill.style.transform = 'translate(-50%, -60px)';
+        pullPill.style.opacity = '0';
+      };
+
+      document.addEventListener('touchstart', this.onTouchStart, { passive: true });
+      document.addEventListener('touchmove', this.onTouchMove, { passive: true });
+      document.addEventListener('touchend', this.onTouchEnd, { passive: true });
+    }
 
     const wrap = document.createElement('div');
     wrap.className = 'goblin-bright-wrap';
@@ -71,7 +139,7 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
       const clamped = Math.max(0, Math.min(100, Math.round(Number(rawVal))));
       slider.value = String(clamped);
       valLabel.textContent = clamped + '%';
-      btn.setAttribute('aria-label', `Яркость: ${clamped}% (колёсико или 2x клик = 25%)`);
+      btn.setAttribute('aria-label', `Яркость: ${clamped}%`);
       applyBrightness(clamped);
       localStorage.setItem('goblin-brightness-val', String(clamped));
     };
@@ -87,22 +155,6 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
         clearBrightness();
       }
     };
-
-    this.addCommand({
-      id: 'goblin-brightness-up',
-      name: 'Lively Goblin: Ярче (+10%)',
-      callback: () => {
-        if (this.app.vault.getConfig('cssTheme') === 'Lively Goblin') setLevel(Number(slider.value) + 10);
-      }
-    });
-
-    this.addCommand({
-      id: 'goblin-brightness-down',
-      name: 'Lively Goblin: Темнее (-10%)',
-      callback: () => {
-        if (this.app.vault.getConfig('cssTheme') === 'Lively Goblin') setLevel(Number(slider.value) - 10);
-      }
-    });
 
     slider.addEventListener('input', (e) => setLevel(e.target.value));
     slider.addEventListener('click', (e) => e.stopPropagation());
@@ -166,7 +218,11 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
   onunload() {
     document.removeEventListener('click', this.onDocClick);
     document.removeEventListener('scroll', this.onScroll, true);
+    if (this.onTouchStart) document.removeEventListener('touchstart', this.onTouchStart);
+    if (this.onTouchMove) document.removeEventListener('touchmove', this.onTouchMove);
+    if (this.onTouchEnd) document.removeEventListener('touchend', this.onTouchEnd);
     if (this.progressBar) this.progressBar.remove();
+    if (this.pullPill) this.pullPill.remove();
     if (this.clearBrightness) this.clearBrightness();
   }
 };
