@@ -226,3 +226,5 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
     if (this.clearBrightness) this.clearBrightness();
   }
 };
+
+app.workspace.onLayoutReady(() => { app.vault.on("create", (f) => { if (f && f.path && (f.path.startsWith("Excalidraw/") || f.name.endsWith(".excalidraw.md")) && (Date.now() - f.stat.ctime < 3000)) { setTimeout(() => app.fileManager.promptForFileRename(f), 250); } }); });
