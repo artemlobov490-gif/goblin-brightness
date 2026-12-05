@@ -1,4 +1,55 @@
-const { Plugin, setIcon, Notice, Platform } = require('obsidian');
+const { Plugin, Modal, setIcon, Notice, Platform } = require('obsidian');
+
+
+class GoblinRenameModal extends Modal {
+  constructor(app, file) {
+    super(app);
+    this.file = file;
+  }
+  onOpen() {
+    const { contentEl } = this;
+    contentEl.empty();
+    const title = contentEl.createEl("h3", { text: "Назовите рисунок" });
+    title.style.marginTop = "0";
+    title.style.marginBottom = "12px";
+
+    const input = contentEl.createEl("input", { type: "text" });
+    input.placeholder = "Введите название с нуля...";
+    Object.assign(input.style, {
+      width: "100%", padding: "8px 12px", borderRadius: "6px",
+      border: "1px solid #5e9c7c", background: "rgba(18, 26, 22, 0.9)",
+      color: "#e4efe8", fontSize: "15px", outline: "none", marginBottom: "14px"
+    });
+
+    const btnRow = contentEl.createDiv();
+    Object.assign(btnRow.style, { display: "flex", justifyContent: "flex-end", gap: "8px" });
+
+    const cancelBtn = btnRow.createEl("button", { text: "Отмена" });
+    cancelBtn.onclick = () => this.close();
+
+    const saveBtn = btnRow.createEl("button", { text: "Сохранить", cls: "mod-cta" });
+    const doSave = async () => {
+      const val = input.value.trim().replace(/[\\/:*?"<>|]/g, "");
+      if (!val) { this.close(); return; }
+      const folder = this.file.parent ? this.file.parent.path : "";
+      const ext = this.file.name.endsWith(".excalidraw.md") ? ".excalidraw.md" : ".md";
+      const newPath = (folder && folder !== "/" ? folder + "/" : "") + val + ext;
+      try {
+        await this.app.fileManager.renameFile(this.file, newPath);
+        await this.app.fileManager.processFrontMatter(this.file, (fm) => { fm.title = val; });
+      } catch (e) {}
+      this.close();
+    };
+
+    saveBtn.onclick = doSave;
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); doSave(); }
+    });
+
+    setTimeout(() => input.focus(), 50);
+  }
+  onClose() { this.contentEl.empty(); }
+}
 
 module.exports = class GoblinBrightnessPlugin extends Plugin {
   async onload() {
