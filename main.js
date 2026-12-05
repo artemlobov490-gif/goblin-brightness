@@ -227,4 +227,5 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
   }
 };
 
-app.workspace.onLayoutReady(() => { app.vault.on("create", (f) => { if (f && f.path && (f.path.startsWith("Excalidraw/") || f.name.endsWith(".excalidraw.md")) && (Date.now() - f.stat.ctime < 3000)) { setTimeout(() => app.fileManager.promptForFileRename(f), 250); } }); });
+
+app.workspace.onLayoutReady(() => { if (!window._goblinRenameHook) { window._goblinRenameHook = true; app.vault.on("create", (f) => { if (f && f.path && (f.path.startsWith("Excalidraw/") || f.name.endsWith(".excalidraw.md")) && (Date.now() - f.stat.ctime < 3000)) { setTimeout(() => app.fileManager.promptForFileRename(f), 250); } }); } });
