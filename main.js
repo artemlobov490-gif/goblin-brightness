@@ -68,7 +68,7 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
       if (!f || !f.path) return;
       const isExc = f.path.toLowerCase().includes('excalidraw') || f.name.endsWith('.excalidraw.md');
       if (isExc && (Date.now() - f.stat.ctime < 5000)) {
-        setTimeout(() => new GoblinRenameModal(this.app, f).open(), 450);
+        setTimeout(() => { const af = this.app.workspace.getActiveFile(); if (af && af.path === f.path && f.name.startsWith("Drawing")) new GoblinRenameModal(this.app, f).open(); }, 450);
       }
     }));
 
