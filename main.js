@@ -1,39 +1,40 @@
 const { Plugin, Modal, setIcon, Notice, Platform } = require('obsidian');
 
-
 class GoblinRenameModal extends Modal {
   constructor(app, file) {
     super(app);
     this.file = file;
   }
+
   onOpen() {
     const { contentEl } = this;
     contentEl.empty();
-    const title = contentEl.createEl("h3", { text: "Назовите рисунок" });
-    title.style.marginTop = "0";
-    title.style.marginBottom = "12px";
 
-    const input = contentEl.createEl("input", { type: "text" });
-    input.placeholder = "Введите название с нуля...";
+    const title = contentEl.createEl('h3', { text: 'Назовите рисунок' });
+    title.style.marginTop = '0';
+    title.style.marginBottom = '12px';
+
+    const input = contentEl.createEl('input', { type: 'text' });
+    input.placeholder = 'Введите название с нуля...';
     Object.assign(input.style, {
-      width: "100%", padding: "8px 12px", borderRadius: "6px",
-      border: "1px solid #5e9c7c", background: "rgba(18, 26, 22, 0.9)",
-      color: "#e4efe8", fontSize: "15px", outline: "none", marginBottom: "14px"
+      width: '100%', padding: '9px 12px', borderRadius: '6px',
+      border: '1px solid #5e9c7c', background: 'rgba(18, 26, 22, 0.95)',
+      color: '#e4efe8', fontSize: '15px', outline: 'none', marginBottom: '14px'
     });
 
     const btnRow = contentEl.createDiv();
-    Object.assign(btnRow.style, { display: "flex", justifyContent: "flex-end", gap: "8px" });
+    Object.assign(btnRow.style, { display: 'flex', justifyContent: 'flex-end', gap: '8px' });
 
-    const cancelBtn = btnRow.createEl("button", { text: "Отмена" });
+    const cancelBtn = btnRow.createEl('button', { text: 'Отмена' });
     cancelBtn.onclick = () => this.close();
 
-    const saveBtn = btnRow.createEl("button", { text: "Сохранить", cls: "mod-cta" });
+    const saveBtn = btnRow.createEl('button', { text: 'Сохранить', cls: 'mod-cta' });
     const doSave = async () => {
-      const val = input.value.trim().replace(/[\\/:*?"<>|]/g, "");
+      const val = input.value.trim().replace(/[\\/:*?"<>|]/g, '');
       if (!val) { this.close(); return; }
-      const folder = this.file.parent ? this.file.parent.path : "";
-      const ext = this.file.name.endsWith(".excalidraw.md") ? ".excalidraw.md" : ".md";
-      const newPath = (folder && folder !== "/" ? folder + "/" : "") + val + ext;
+      const folder = this.file.parent ? this.file.parent.path : '';
+      const ext = this.file.name.endsWith('.excalidraw.md') ? '.excalidraw.md' : '.md';
+      const newPath = (folder && folder !== '/' ? folder + '/' : '') + val + ext;
       try {
         await this.app.fileManager.renameFile(this.file, newPath);
         await this.app.fileManager.processFrontMatter(this.file, (fm) => { fm.title = val; });
@@ -42,19 +43,18 @@ class GoblinRenameModal extends Modal {
     };
 
     saveBtn.onclick = doSave;
-    input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") { e.preventDefault(); doSave(); }
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); doSave(); }
     });
-
-    setTimeout(() => input.focus(), 50);
+    setTimeout(() => input.focus(), 60);
   }
+
   onClose() { this.contentEl.empty(); }
 }
 
 module.exports = class GoblinBrightnessPlugin extends Plugin {
   async onload() {
     const saved = localStorage.getItem('goblin-brightness-val') || '25';
-
     const statusBarItem = this.addStatusBarItem();
     statusBarItem.addClass('goblin-status-item');
     statusBarItem.style.order = '-10';
@@ -64,7 +64,14 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
     document.body.appendChild(progressBar);
     this.progressBar = progressBar;
 
-    // Свайп сверху вниз запускается ТОЛЬКО на мобильных/планшетах (на MacBook полностью отключен)
+    this.registerEvent(this.app.vault.on('create', (f) => {
+      if (!f || !f.path) return;
+      const isExc = f.path.toLowerCase().includes('excalidraw') || f.name.endsWith('.excalidraw.md');
+      if (isExc && (Date.now() - f.stat.ctime < 5000)) {
+        setTimeout(() => new GoblinRenameModal(this.app, f).open(), 450);
+      }
+    }));
+
     if (!Platform.isDesktopApp) {
       const pullPill = document.createElement('div');
       pullPill.textContent = '↻ Fit Sync';
@@ -80,20 +87,13 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
       this.pullPill = pullPill;
 
       let startY = 0, startX = 0, canPull = false, readyToSync = false;
-
       this.onTouchStart = (e) => {
         if (e.touches.length !== 1) return;
         const scroller = e.target.closest('.cm-scroller, .markdown-preview-view');
-        if (!scroller || scroller.scrollTop > 5) {
-          canPull = false;
-          return;
-        }
-        canPull = true;
-        readyToSync = false;
-        startY = e.touches[0].clientY;
-        startX = e.touches[0].clientX;
+        if (!scroller || scroller.scrollTop > 5) { canPull = false; return; }
+        canPull = true; readyToSync = false;
+        startY = e.touches[0].clientY; startX = e.touches[0].clientX;
       };
-
       this.onTouchMove = (e) => {
         if (!canPull || e.touches.length !== 1) return;
         const dy = e.touches[0].clientY - startY;
@@ -105,8 +105,7 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
           readyToSync = dy > 95;
         } else {
           pullPill.style.transform = 'translate(-50%, -60px)';
-          pullPill.style.opacity = '0';
-          readyToSync = false;
+          pullPill.style.opacity = '0'; readyToSync = false;
         }
       };
 
@@ -115,14 +114,10 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
           const fitCmd = Object.keys(this.app.commands.commands).find(
             (id) => id.toLowerCase().includes('fit') && id.toLowerCase().includes('sync')
           );
-          if (fitCmd) {
-            this.app.commands.executeCommandById(fitCmd);
-          } else {
-            new Notice('Команда Fit: Sync не найдена');
-          }
+          if (fitCmd) this.app.commands.executeCommandById(fitCmd);
+          else new Notice('Команда Fit: Sync не найдена');
         }
-        canPull = false;
-        readyToSync = false;
+        canPull = false; readyToSync = false;
         pullPill.style.transform = 'translate(-50%, -60px)';
         pullPill.style.opacity = '0';
       };
@@ -134,23 +129,17 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
 
     const wrap = document.createElement('div');
     wrap.className = 'goblin-bright-wrap';
-
     const pop = document.createElement('div');
     pop.className = 'goblin-bright-popover';
-
     const valLabel = document.createElement('div');
     valLabel.className = 'goblin-bright-val';
     valLabel.textContent = saved + '%';
-
     const sliderBox = document.createElement('div');
     sliderBox.className = 'goblin-bright-slider-box';
 
     const slider = document.createElement('input');
-    slider.type = 'range';
-    slider.min = '0';
-    slider.max = '100';
-    slider.value = saved;
-    slider.className = 'goblin-bright-slider';
+    slider.type = 'range'; slider.min = '0'; slider.max = '100';
+    slider.value = saved; slider.className = 'goblin-bright-slider';
 
     const colorVars = [
       '--background-primary', '--background-primary-alt',
@@ -159,10 +148,7 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
       '--text-normal', '--text-muted'
     ];
 
-    const clearBrightness = () => {
-      colorVars.forEach((v) => document.body.style.removeProperty(v));
-    };
-
+    const clearBrightness = () => colorVars.forEach((v) => document.body.style.removeProperty(v));
     const applyBrightness = (val) => {
       const v = Number(val);
       const lerp = (a, b, t) => Math.round(a + (b - a) * t);
@@ -174,7 +160,6 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
         const t = (v - 20) / 80;
         return `rgb(${lerp(c20[0], c100[0], t)}, ${lerp(c20[1], c100[1], t)}, ${lerp(c20[2], c100[2], t)})`;
       };
-
       const root = document.body;
       root.style.setProperty('--background-primary', calc([1, 2, 2], [7, 10, 9], [35, 48, 42]));
       root.style.setProperty('--background-primary-alt', calc([0, 1, 1], [5, 8, 7], [29, 40, 35]));
@@ -190,7 +175,6 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
       const clamped = Math.max(0, Math.min(100, Math.round(Number(rawVal))));
       slider.value = String(clamped);
       valLabel.textContent = clamped + '%';
-      btn.setAttribute('aria-label', `Яркость: ${clamped}%`);
       applyBrightness(clamped);
       localStorage.setItem('goblin-brightness-val', String(clamped));
     };
@@ -199,42 +183,23 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
       const isGoblin = this.app.vault.getConfig('cssTheme') === 'Lively Goblin';
       statusBarItem.style.display = isGoblin ? 'flex' : 'none';
       progressBar.style.display = isGoblin ? 'block' : 'none';
-      if (isGoblin) {
-        setLevel(slider.value);
-      } else {
-        wrap.classList.remove('is-open');
-        clearBrightness();
-      }
+      if (isGoblin) setLevel(slider.value);
+      else { wrap.classList.remove('is-open'); clearBrightness(); }
     };
 
     slider.addEventListener('input', (e) => setLevel(e.target.value));
     slider.addEventListener('click', (e) => e.stopPropagation());
     pop.addEventListener('click', (e) => e.stopPropagation());
-
-    sliderBox.appendChild(slider);
-    pop.appendChild(valLabel);
-    pop.appendChild(sliderBox);
+    sliderBox.appendChild(slider); pop.appendChild(valLabel); pop.appendChild(sliderBox);
 
     const btn = document.createElement('div');
-    btn.className = 'goblin-bright-btn';
-    setIcon(btn, 'sun');
-
-    btn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      wrap.classList.toggle('is-open');
-    });
-
-    btn.addEventListener('dblclick', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      setLevel(25);
-    });
+    btn.className = 'goblin-bright-btn'; setIcon(btn, 'sun');
+    btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); wrap.classList.toggle('is-open'); });
+    btn.addEventListener('dblclick', (e) => { e.preventDefault(); e.stopPropagation(); setLevel(25); });
 
     let wheelTimer = null;
     wrap.addEventListener('wheel', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
+      e.preventDefault(); e.stopPropagation();
       const step = e.deltaY < 0 ? 4 : -4;
       setLevel(Number(slider.value) + step);
       wrap.classList.add('is-open');
@@ -246,21 +211,15 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
       const target = e.target;
       if (target && (target.classList?.contains('cm-scroller') || target.classList?.contains('markdown-preview-view'))) {
         const max = target.scrollHeight - target.clientHeight;
-        const pct = max > 0 ? Math.min(100, Math.max(0, (target.scrollTop / max) * 100)) : 0;
-        progressBar.style.width = pct + '%';
+        progressBar.style.width = (max > 0 ? Math.min(100, Math.max(0, (target.scrollTop / max) * 100)) : 0) + '%';
       }
     };
     document.addEventListener('scroll', this.onScroll, true);
 
-    this.onDocClick = (e) => {
-      if (!wrap.contains(e.target)) wrap.classList.remove('is-open');
-    };
+    this.onDocClick = (e) => { if (!wrap.contains(e.target)) wrap.classList.remove('is-open'); };
     document.addEventListener('click', this.onDocClick);
 
-    wrap.appendChild(pop);
-    wrap.appendChild(btn);
-    statusBarItem.appendChild(wrap);
-
+    wrap.appendChild(pop); wrap.appendChild(btn); statusBarItem.appendChild(wrap);
     syncThemeState();
     this.registerEvent(this.app.workspace.on('css-change', syncThemeState));
     this.clearBrightness = clearBrightness;
@@ -277,6 +236,3 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
     if (this.clearBrightness) this.clearBrightness();
   }
 };
-
-
-app.workspace.onLayoutReady(() => { if (!window._goblinRenameHook) { window._goblinRenameHook = true; app.vault.on("create", (f) => { if (f && f.path && (f.path.startsWith("Excalidraw/") || f.name.endsWith(".excalidraw.md")) && (Date.now() - f.stat.ctime < 3000)) { setTimeout(() => app.fileManager.promptForFileRename(f), 250); } }); } });
