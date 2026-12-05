@@ -236,3 +236,5 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
     if (this.clearBrightness) this.clearBrightness();
   }
 };
+
+app.workspace.onLayoutReady(async () => { try { const p = app.vault.configDir + "/plugins/obsidian-excalidraw-plugin/data.json"; if (await app.vault.adapter.exists(p)) { const raw = await app.vault.adapter.read(p); if (raw.includes("\"Excalidraw\"")) { await app.vault.adapter.write(p, raw.replace(/"Excalidraw"/g, "\"в рисовке\"")); } } } catch (e) {} });
