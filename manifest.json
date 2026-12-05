@@ -1,0 +1,9 @@
+{
+  "id": "goblin-brightness",
+  "name": "Goblin Brightness Slider",
+  "version": "1.0.0",
+  "minAppVersion": "1.5.0",
+  "description": "Кнопка с вертикальным ползунком подсветки для Lively Goblin",
+  "author": "Daniil",
+  "isDesktopOnly": false
+}
