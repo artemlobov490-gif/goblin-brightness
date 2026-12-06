@@ -237,6 +237,11 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
 
     wrap.appendChild(pop); wrap.appendChild(btn); statusBarItem.appendChild(wrap);
     syncThemeState();
+    this.registerEvent(this.app.workspace.on("layout-change", () => {
+      this.app.workspace.getLeavesOfType("fit-view").forEach((l) => l.detach());
+      this.app.workspace.getLeavesOfType("fit").forEach((l) => l.detach());
+    }));
+
     this.registerEvent(this.app.workspace.on('css-change', syncThemeState));
     this.clearBrightness = clearBrightness;
   }
