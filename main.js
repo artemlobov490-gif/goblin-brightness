@@ -64,11 +64,27 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
     document.body.appendChild(progressBar);
     this.progressBar = progressBar;
 
-    this.registerEvent(this.app.vault.on('create', (f) => {
+    // Перехват только при физическом нажатии создания рисунка (игнорирует Fit Sync)
+    window._goblinWantRenameUntil = 0;
+    const origExec = this.app.commands.executeCommandById.bind(this.app.commands);
+    this.app.commands.executeCommandById = (id, ...args) => {
+      if (id && id.toLowerCase().includes("excalidraw") && id.toLowerCase().includes("create")) {
+        window._goblinWantRenameUntil = Date.now() + 4000;
+      }
+      return origExec(id, ...args);
+    };
+    this.registerDomEvent(document, "click", (e) => {
+      const el = e.target.closest("[aria-label*='Excalidraw'], [aria-label*='чертеж'], [aria-label*='рисунок'], .excalidraw-ribbon");
+      if (el) window._goblinWantRenameUntil = Date.now() + 4000;
+    }, true);
+
+    this.registerEvent(this.app.vault.on("create", (f) => {
       if (!f || !f.path) return;
-      const isExc = f.path.toLowerCase().includes('excalidraw') || f.name.endsWith('.excalidraw.md');
-      if (isExc && (Date.now() - f.stat.ctime < 5000)) {
-        setTimeout(() => { const af = this.app.workspace.getActiveFile(); if (af && af.path === f.path && f.name.startsWith("Drawing")) new GoblinRenameModal(this.app, f).open(); }, 450);
+      if (Date.now() > window._goblinWantRenameUntil) return;
+      const isExc = f.path.startsWith("в рисовке/") || f.name.endsWith(".excalidraw.md");
+      if (isExc && f.name.startsWith("Drawing")) {
+        window._goblinWantRenameUntil = 0;
+        setTimeout(() => new GoblinRenameModal(this.app, f).open(), 350);
       }
     }));
 
