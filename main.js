@@ -467,17 +467,33 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
     }
 
 
-    const handlePdf = (files, evt) => {
-      const pdf = Array.from(files || []).find(f => f.type === 'application/pdf' || f.name?.toLowerCase().endsWith('.pdf'));
-      const view = pdf && this.app.workspace.getActiveViewOfType(require('obsidian').MarkdownView);
-      if (!view) return;
-      evt.preventDefault(); evt.stopPropagation();
-      new GoblinPdfModal(this.app, pdf, view).open();
+    const openPdfPicker = () => {
+      const view = this.app.workspace.getActiveViewOfType(require('obsidian').MarkdownView);
+      if (!view) { new Notice('Сначала открой обычную заметку'); return; }
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = '.pdf,application/pdf';
+      inp.onchange = () => { if (inp.files?.[0]) new GoblinPdfModal(this.app, inp.files[0], view).open(); };
+      inp.click();
     };
+    this.addCommand({ id: 'goblin-import-pdf', name: 'Импортировать PDF как фото/текст', callback: openPdfPicker });
+    this.registerEvent(this.app.workspace.on('file-menu', (menu) => {
+      menu.addItem(it => it.setTitle('📄 Импортировать PDF как фото/текст').setIcon('file-text').onClick(openPdfPicker));
+    }));
+
+    const handlePdf = (files, evt, view) => {
+      const pdf = Array.from(files || []).find(f => f.type === 'application/pdf' || f.name?.toLowerCase().endsWith('.pdf'));
+      const v = view || this.app.workspace.getActiveViewOfType(require('obsidian').MarkdownView);
+      if (!pdf || !v) return false;
+      if (evt) { evt.preventDefault(); evt.stopPropagation(); evt.stopImmediatePropagation?.(); }
+      new GoblinPdfModal(this.app, pdf, v).open();
+      return true;
+    };
+    this.registerEvent(this.app.workspace.on('editor-drop', (evt, editor, info) => { handlePdf(evt.dataTransfer?.files, evt, info); }));
+    this.registerEvent(this.app.workspace.on('editor-paste', (evt, editor, info) => { handlePdf(evt.clipboardData?.files, evt, info); }));
     this.onPdfDrop = (e) => { if (!e.target?.closest?.('.excalidraw')) handlePdf(e.dataTransfer?.files, e); };
     this.onPdfPaste = (e) => { if (!e.target?.closest?.('.excalidraw')) handlePdf(e.clipboardData?.files, e); };
-    document.addEventListener('drop', this.onPdfDrop, true);
-    document.addEventListener('paste', this.onPdfPaste, true);
+    window.addEventListener('drop', this.onPdfDrop, true);
+    window.addEventListener('paste', this.onPdfPaste, true);
 
     this.clearBrightness = clearBrightness;
   }
@@ -493,8 +509,8 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
     if (this.onExcTouchStart) document.removeEventListener('touchstart', this.onExcTouchStart);
     if (this.onExcTouchMove) document.removeEventListener('touchmove', this.onExcTouchMove);
     if (this.onExcTouchEnd) document.removeEventListener('touchend', this.onExcTouchEnd);
-    if (this.onPdfDrop) document.removeEventListener('drop', this.onPdfDrop, true);
-    if (this.onPdfPaste) document.removeEventListener('paste', this.onPdfPaste, true);
+    if (this.onPdfDrop) window.removeEventListener('drop', this.onPdfDrop, true);
+    if (this.onPdfPaste) window.removeEventListener('paste', this.onPdfPaste, true);
     if (this.clearBrightness) this.clearBrightness();
   }
 };
