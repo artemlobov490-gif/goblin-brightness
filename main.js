@@ -150,8 +150,8 @@ class GoblinPdfModal extends Modal {
       return;
     }
 
-    const scale = this.quality === 'hq' ? 2.0 : 1.4;
-    const qVal = this.quality === 'hq' ? 0.85 : 0.72;
+    const scale = this.quality === 'hq' ? 3.0 : 1.5;
+    const qVal = this.quality === 'hq' ? 0.95 : 0.78;
     const links = [];
 
     for (let i = 0; i < pages.length; i++) {
