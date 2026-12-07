@@ -1,5 +1,188 @@
 const { Plugin, Modal, setIcon, Notice, Platform } = require('obsidian');
 
+function parsePageRange(str, total) {
+  if (!str || !str.trim()) return Array.from({ length: total }, (_, i) => i + 1);
+  const res = new Set();
+  for (const part of str.split(',')) {
+    const p = part.trim();
+    if (p.includes('-')) {
+      const [a, b] = p.split('-').map(Number);
+      if (a && b) for (let i = Math.max(1, a); i <= Math.min(total, b); i++) res.add(i);
+    } else {
+      const n = Number(p);
+      if (n >= 1 && n <= total) res.add(n);
+    }
+  }
+  return res.size ? Array.from(res).sort((a, b) => a - b) : Array.from({ length: total }, (_, i) => i + 1);
+}
+
+class GoblinPdfModal extends Modal {
+  constructor(app, file, view) {
+    super(app);
+    this.file = file;
+    this.view = view;
+    this.mode = 'webp';
+    this.quality = 'light';
+    this.delPdf = true;
+  }
+
+  onOpen() {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.style.padding = '6px 4px';
+
+    const hdr = contentEl.createDiv();
+    Object.assign(hdr.style, { display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' });
+    hdr.createEl('span', { text: '📄' }).style.fontSize = '20px';
+    const titleBox = hdr.createDiv();
+    const h3 = titleBox.createEl('h3', { text: 'Импорт PDF-документа' });
+    Object.assign(h3.style, { margin: '0', fontSize: '16px', color: 'var(--text-normal)' });
+    const sub = titleBox.createDiv({ text: `${this.file.name} (${(this.file.size / 1024 / 1024).toFixed(2)} МБ)` });
+    Object.assign(sub.style, { fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' });
+
+    const lblMode = contentEl.createDiv({ text: 'Как вставить в заметку:' });
+    Object.assign(lblMode.style, { fontSize: '12px', color: 'var(--text-muted)', marginBottom: '6px' });
+
+    const cards = contentEl.createDiv();
+    Object.assign(cards.style, { display: 'grid', gridTemplateColumns: '1fr', gap: '6px', marginBottom: '12px' });
+
+    const modes = [
+      { id: 'webp', icon: '🖼️', title: 'Картинками (WebP)', desc: 'Развернёт страницы как фото (идеально для планшета)' },
+      { id: 'text', icon: '📝', title: 'Извлечь текст', desc: 'Вставит чистый текст со страниц прямо в заметку' },
+      { id: 'file', icon: '📎', title: 'Обычный файл', desc: 'Сохранит как стандартное вложение [[файл.pdf]]' }
+    ];
+
+    const cardEls = {};
+    const updateCards = () => {
+      Object.entries(cardEls).forEach(([id, el]) => {
+        const active = this.mode === id;
+        el.style.border = active ? '1.5px solid var(--interactive-accent)' : '1px solid var(--background-modifier-border)';
+        el.style.background = active ? 'var(--background-secondary-alt)' : 'var(--background-secondary)';
+      });
+      qWrap.style.display = this.mode === 'webp' ? 'block' : 'none';
+      delWrap.style.display = this.mode === 'file' ? 'none' : 'flex';
+    };
+
+    modes.forEach(m => {
+      const c = cards.createDiv();
+      Object.assign(c.style, { padding: '8px 10px', borderRadius: '8px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '10px' });
+      c.createEl('span', { text: m.icon }).style.fontSize = '18px';
+      const inf = c.createDiv();
+      inf.createDiv({ text: m.title }).style.cssText = 'font-weight:600;font-size:13px;';
+      inf.createDiv({ text: m.desc }).style.cssText = 'font-size:11px;color:var(--text-muted);';
+      c.onclick = () => { this.mode = m.id; updateCards(); };
+      cardEls[m.id] = c;
+    });
+    const row = contentEl.createDiv();
+    Object.assign(row.style, { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '10px' });
+
+    const pWrap = row.createDiv();
+    pWrap.createDiv({ text: 'Страницы (пусто = все):' }).style.cssText = 'font-size:11.5px;color:var(--text-muted);margin-bottom:4px;';
+    const pageInp = pWrap.createEl('input', { type: 'text', placeholder: 'Напр: 1-3, 5' });
+    pageInp.style.cssText = 'width:100%;padding:6px 8px;border-radius:6px;font-size:12.5px;';
+
+    const qWrap = row.createDiv();
+    qWrap.createDiv({ text: 'Качество для экрана:' }).style.cssText = 'font-size:11.5px;color:var(--text-muted);margin-bottom:4px;';
+    const qSel = qWrap.createEl('select');
+    qSel.style.cssText = 'width:100%;padding:6px 8px;border-radius:6px;font-size:12.5px;height:30px;';
+    qSel.createEl('option', { value: 'light', text: '⚡ Лёгкое (Amazon Fire)' });
+    qSel.createEl('option', { value: 'hq', text: '🔍 Чёткое (формулы)' });
+    qSel.onchange = () => { this.quality = qSel.value; };
+
+    const delWrap = contentEl.createDiv();
+    delWrap.style.cssText = 'display:flex;align-items:center;gap:8px;margin-bottom:12px;cursor:pointer;';
+    const delChk = delWrap.createEl('input', { type: 'checkbox' });
+    delChk.checked = true;
+    delChk.onchange = () => { this.delPdf = delChk.checked; };
+    const delTxt = delWrap.createSpan({ text: 'Не сохранять тяжёлый исходный PDF' });
+    delTxt.style.fontSize = '12px';
+    delTxt.onclick = () => { delChk.checked = !delChk.checked; this.delPdf = delChk.checked; };
+
+    const statusEl = contentEl.createDiv();
+    statusEl.style.cssText = 'font-size:12px;color:var(--interactive-accent);margin-bottom:8px;display:none;';
+
+    const btns = contentEl.createDiv();
+    btns.style.cssText = 'display:flex;justify-content:flex-end;gap:8px;';
+    const cancelBtn = btns.createEl('button', { text: 'Отмена' });
+    cancelBtn.onclick = () => this.close();
+
+    const runBtn = btns.createEl('button', { text: 'Вставить в заметку' });
+    runBtn.classList.add('mod-cta');
+    runBtn.onclick = async () => {
+      runBtn.disabled = true; cancelBtn.disabled = true;
+      statusEl.style.display = 'block'; statusEl.textContent = '⏳ Читаю PDF...';
+      try { await this.processPdf(pageInp.value, statusEl); this.close(); }
+      catch (err) { new Notice('Ошибка PDF: ' + err.message); runBtn.disabled = false; cancelBtn.disabled = false; }
+    };
+    updateCards();
+  }
+  async processPdf(rangeStr, statusEl) {
+    const folder = 'Вложения';
+    if (!await this.app.vault.adapter.exists(folder)) await this.app.vault.createFolder(folder);
+    const baseName = this.file.name.replace(/\.pdf$/i, '').replace(/[\\/:*?"<>|]/g, '_');
+    const stamp = Date.now().toString().slice(-5);
+    const buf = await this.file.arrayBuffer();
+
+    if (this.mode === 'file' || !this.delPdf) {
+      await this.app.vault.createBinary(`${folder}/${baseName}_${stamp}.pdf`, buf);
+      if (this.mode === 'file') {
+        this.insertAtCursor(`![[${baseName}_${stamp}.pdf]]\n`);
+        new Notice('PDF сохранён как вложение');
+        return;
+      }
+    }
+
+    const pdfjs = await require('obsidian').loadPdfJs();
+    const doc = await pdfjs.getDocument({ data: buf }).promise;
+    const pages = parsePageRange(rangeStr, doc.numPages);
+
+    if (this.mode === 'text') {
+      const out = [];
+      for (let i = 0; i < pages.length; i++) {
+        statusEl.textContent = `📝 Текст: стр. ${pages[i]} (${i + 1}/${pages.length})...`;
+        const page = await doc.getPage(pages[i]);
+        const tc = await page.getTextContent();
+        const txt = tc.items.map(it => it.str).join(' ').replace(/\s+/g, ' ').trim();
+        if (txt) out.push(`### Страница ${pages[i]}\n${txt}`);
+      }
+      this.insertAtCursor(out.join('\n\n') + '\n');
+      new Notice(`Извлечён текст (${pages.length} стр.)`);
+      return;
+    }
+
+    const scale = this.quality === 'hq' ? 2.0 : 1.4;
+    const qVal = this.quality === 'hq' ? 0.85 : 0.72;
+    const links = [];
+
+    for (let i = 0; i < pages.length; i++) {
+      const pNum = pages[i];
+      statusEl.textContent = `🖼️ Фото WebP: стр. ${pNum} (${i + 1}/${pages.length})...`;
+      const page = await doc.getPage(pNum);
+      const vp = page.getViewport({ scale });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.floor(vp.width);
+      canvas.height = Math.floor(vp.height);
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: ctx, viewport: vp }).promise;
+      const blob = await new Promise(res => canvas.toBlob(res, 'image/webp', qVal));
+      const imgName = `${baseName}_${stamp}_p${pNum}.webp`;
+      await this.app.vault.createBinary(`${folder}/${imgName}`, await blob.arrayBuffer());
+      links.push(`![[${imgName}]]`);
+      canvas.width = 0; canvas.height = 0;
+    }
+    this.insertAtCursor(links.join('\n') + '\n');
+    new Notice(`Готово: вставлено ${links.length} фото (WebP)`);
+  }
+
+  insertAtCursor(text) {
+    if (this.view?.editor) this.view.editor.replaceSelection(text);
+    else if (this.view?.file) this.app.vault.append(this.view.file, '\n' + text);
+  }
+}
+
+
 class GoblinRenameModal extends Modal {
   constructor(app, file) {
     super(app);
@@ -283,6 +466,19 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
       document.addEventListener('touchend', this.onExcTouchEnd, {passive: true});
     }
 
+
+    const handlePdf = (files, evt) => {
+      const pdf = Array.from(files || []).find(f => f.type === 'application/pdf' || f.name?.toLowerCase().endsWith('.pdf'));
+      const view = pdf && this.app.workspace.getActiveViewOfType(require('obsidian').MarkdownView);
+      if (!view) return;
+      evt.preventDefault(); evt.stopPropagation();
+      new GoblinPdfModal(this.app, pdf, view).open();
+    };
+    this.onPdfDrop = (e) => { if (!e.target?.closest?.('.excalidraw')) handlePdf(e.dataTransfer?.files, e); };
+    this.onPdfPaste = (e) => { if (!e.target?.closest?.('.excalidraw')) handlePdf(e.clipboardData?.files, e); };
+    document.addEventListener('drop', this.onPdfDrop, true);
+    document.addEventListener('paste', this.onPdfPaste, true);
+
     this.clearBrightness = clearBrightness;
   }
 
@@ -297,6 +493,8 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
     if (this.onExcTouchStart) document.removeEventListener('touchstart', this.onExcTouchStart);
     if (this.onExcTouchMove) document.removeEventListener('touchmove', this.onExcTouchMove);
     if (this.onExcTouchEnd) document.removeEventListener('touchend', this.onExcTouchEnd);
+    if (this.onPdfDrop) document.removeEventListener('drop', this.onPdfDrop, true);
+    if (this.onPdfPaste) document.removeEventListener('paste', this.onPdfPaste, true);
     if (this.clearBrightness) this.clearBrightness();
   }
 };
