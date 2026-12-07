@@ -480,18 +480,39 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
       menu.addItem(it => it.setTitle('📄 Импортировать PDF как фото/текст').setIcon('file-text').onClick(openPdfPicker));
     }));
 
-    const handlePdf = (files, evt, view) => {
-      const pdf = Array.from(files || []).find(f => f.type === 'application/pdf' || f.name?.toLowerCase().endsWith('.pdf'));
+    const extractPdf = (dt) => {
+      if (!dt) return null;
+      const f1 = Array.from(dt.files || []).find(f => f.type === 'application/pdf' || f.name?.toLowerCase().endsWith('.pdf'));
+      if (f1) return f1;
+      for (const it of Array.from(dt.items || [])) {
+        if (it.kind === 'file') {
+          const f2 = it.getAsFile();
+          if (f2 && (f2.type === 'application/pdf' || f2.name?.toLowerCase().endsWith('.pdf'))) return f2;
+        }
+      }
+      try {
+        const uri = dt.getData?.('text/uri-list') || dt.getData?.('text/plain') || '';
+        const line = uri.split(/\r?\n/).find(l => l.trim().toLowerCase().endsWith('.pdf') && l.trim().startsWith('file://'));
+        if (line && window.require) {
+          const fs = window.require('fs');
+          const p = decodeURIComponent(line.trim().replace(/^file:\/\//, ''));
+          if (fs.existsSync(p)) return new File([fs.readFileSync(p)], p.split('/').pop(), { type: 'application/pdf' });
+        }
+      } catch (err) {}
+      return null;
+    };
+
+    const handlePdf = (dt, evt, view) => {
+      const pdf = extractPdf(dt);
       const v = view || this.app.workspace.getActiveViewOfType(require('obsidian').MarkdownView);
-      if (!pdf || !v) return false;
+      if (!pdf || !v) return;
       if (evt) { evt.preventDefault(); evt.stopPropagation(); evt.stopImmediatePropagation?.(); }
       new GoblinPdfModal(this.app, pdf, v).open();
-      return true;
     };
-    this.registerEvent(this.app.workspace.on('editor-drop', (evt, editor, info) => { handlePdf(evt.dataTransfer?.files, evt, info); }));
-    this.registerEvent(this.app.workspace.on('editor-paste', (evt, editor, info) => { handlePdf(evt.clipboardData?.files, evt, info); }));
-    this.onPdfDrop = (e) => { if (!e.target?.closest?.('.excalidraw')) handlePdf(e.dataTransfer?.files, e); };
-    this.onPdfPaste = (e) => { if (!e.target?.closest?.('.excalidraw')) handlePdf(e.clipboardData?.files, e); };
+    this.registerEvent(this.app.workspace.on('editor-drop', (evt, editor, info) => handlePdf(evt.dataTransfer, evt, info)));
+    this.registerEvent(this.app.workspace.on('editor-paste', (evt, editor, info) => handlePdf(evt.clipboardData, evt, info)));
+    this.onPdfDrop = (e) => { if (!e.target?.closest?.('.excalidraw')) handlePdf(e.dataTransfer, e); };
+    this.onPdfPaste = (e) => { if (!e.target?.closest?.('.excalidraw')) handlePdf(e.clipboardData, e); };
     window.addEventListener('drop', this.onPdfDrop, true);
     window.addEventListener('paste', this.onPdfPaste, true);
 
