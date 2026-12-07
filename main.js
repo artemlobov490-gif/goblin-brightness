@@ -237,46 +237,6 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
 
     wrap.appendChild(pop); wrap.appendChild(btn); statusBarItem.appendChild(wrap);
     syncThemeState();
-    const excBox = document.createElement("div");
-    excBox.className = "goblin-exc-undo-box";
-    Object.assign(excBox.style, {
-      position: "fixed", top: "94px", left: "14px", zIndex: "900",
-      display: "none", gap: "6px", opacity: "0.78"
-    });
-    const mkBtn = (label, tip, cmdPart) => {
-      const b = document.createElement("button");
-      b.textContent = label;
-      b.setAttribute("title", tip);
-      Object.assign(b.style, {
-        width: "30px", height: "30px", padding: "0", borderRadius: "8px",
-        border: "1px solid rgba(94, 156, 124, 0.45)",
-        background: "rgba(18, 26, 22, 0.85)", color: "#e4efe8",
-        fontSize: "15px", cursor: "pointer", display: "flex",
-        alignItems: "center", justifyContent: "center"
-      });
-      b.onclick = (e) => {
-        e.preventDefault(); e.stopPropagation();
-        const cmd = Object.keys(this.app.commands.commands).find(
-          (id) => id.toLowerCase().includes("excalidraw") && id.toLowerCase().includes(cmdPart)
-        );
-        if (cmd) this.app.commands.executeCommandById(cmd);
-      };
-      return b;
-    };
-    excBox.appendChild(mkBtn("↶", "Отменить (Undo)", "undo"));
-    excBox.appendChild(mkBtn("↷", "Повторить (Redo)", "redo"));
-    document.body.appendChild(excBox);
-    this.excBox = excBox;
-
-    const toggleExcBtns = () => {
-      const af = this.app.workspace.getActiveFile();
-      const isExc = af && (af.name.endsWith(".excalidraw.md") || af.path.startsWith("в рисовке/"));
-      excBox.style.display = isExc ? "flex" : "none";
-    };
-    toggleExcBtns();
-    this.registerEvent(this.app.workspace.on("active-leaf-change", toggleExcBtns));
-    this.registerEvent(this.app.workspace.on("layout-change", toggleExcBtns));
-
     this.registerEvent(this.app.workspace.on("layout-change", () => {
       this.app.workspace.getLeavesOfType("fit-view").forEach((l) => l.detach());
       this.app.workspace.getLeavesOfType("fit").forEach((l) => l.detach());
@@ -294,7 +254,6 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
     if (this.onTouchEnd) document.removeEventListener('touchend', this.onTouchEnd);
     if (this.progressBar) this.progressBar.remove();
     if (this.pullPill) this.pullPill.remove();
-    if (this.excBox) this.excBox.remove();
     if (this.clearBrightness) this.clearBrightness();
   }
 };
