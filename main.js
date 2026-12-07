@@ -243,6 +243,46 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
     }));
 
     this.registerEvent(this.app.workspace.on('css-change', syncThemeState));
+
+    if (!Platform.isDesktopApp) {
+      let gStart = 0, gMax = 0, gMoved = false, gPts = [];
+      this.onExcTouchStart = (e) => {
+        if (!e.target?.closest?.('.excalidraw')) return;
+        if (e.touches.length >= 2) {
+          if (gMax === 0) {
+            gStart = Date.now();
+            gMoved = false;
+            gPts = Array.from(e.touches).map(t => ({x: t.clientX, y: t.clientY}));
+          }
+          gMax = Math.max(gMax, e.touches.length);
+        }
+      };
+      this.onExcTouchMove = (e) => {
+        if (gMax < 2 || gMoved) return;
+        for (let i = 0; i < Math.min(e.touches.length, gPts.length); i++) {
+          if (Math.hypot(e.touches[i].clientX - gPts[i].x, e.touches[i].clientY - gPts[i].y) > 16) gMoved = true;
+        }
+      };
+      this.onExcTouchEnd = (e) => {
+        if (e.touches.length === 0 && gMax >= 2) {
+          const dt = Date.now() - gStart;
+          const cnt = gMax;
+          gMax = 0;
+          if (!gMoved && dt < 380) {
+            const leaf = this.app.workspace.activeLeaf?.view?.containerEl || document;
+            const act = cnt === 2 ? 'Undo' : (cnt === 3 ? 'Redo' : '');
+            if (act) {
+              const btn = leaf.querySelector(`.excalidraw button[aria-label*="${act}" i]`);
+              if (btn && !btn.disabled) btn.click();
+            }
+          }
+        }
+      };
+      document.addEventListener('touchstart', this.onExcTouchStart, {passive: true});
+      document.addEventListener('touchmove', this.onExcTouchMove, {passive: true});
+      document.addEventListener('touchend', this.onExcTouchEnd, {passive: true});
+    }
+
     this.clearBrightness = clearBrightness;
   }
 
@@ -254,6 +294,9 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
     if (this.onTouchEnd) document.removeEventListener('touchend', this.onTouchEnd);
     if (this.progressBar) this.progressBar.remove();
     if (this.pullPill) this.pullPill.remove();
+    if (this.onExcTouchStart) document.removeEventListener('touchstart', this.onExcTouchStart);
+    if (this.onExcTouchMove) document.removeEventListener('touchmove', this.onExcTouchMove);
+    if (this.onExcTouchEnd) document.removeEventListener('touchend', this.onExcTouchEnd);
     if (this.clearBrightness) this.clearBrightness();
   }
 };
