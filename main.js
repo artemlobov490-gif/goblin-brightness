@@ -172,7 +172,7 @@ class GoblinPdfModal extends Modal {
       links.push(`![[${imgName}]]`);
       canvas.width = 0; canvas.height = 0;
     }
-    this.insertAtCursor(links.join('\n') + '\n');
+    this.insertAtCursor('\n' + links.join('\n') + '\n');
     new Notice(`Готово: вставлено ${links.length} фото (WebP)`);
   }
 
