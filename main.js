@@ -516,6 +516,8 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
     window.addEventListener('drop', this.onPdfDrop, true);
     window.addEventListener('paste', this.onPdfPaste, true);
 
+    this.onPinch = (e) => { if (e.ctrlKey && !e.target?.closest?.('.excalidraw, .graph-view')) e.preventDefault(); };
+    window.addEventListener('wheel', this.onPinch, { passive: false, capture: true });
     this.clearBrightness = clearBrightness;
   }
 
@@ -532,6 +534,7 @@ module.exports = class GoblinBrightnessPlugin extends Plugin {
     if (this.onExcTouchEnd) document.removeEventListener('touchend', this.onExcTouchEnd);
     if (this.onPdfDrop) window.removeEventListener('drop', this.onPdfDrop, true);
     if (this.onPdfPaste) window.removeEventListener('paste', this.onPdfPaste, true);
+    if (this.onPinch) window.removeEventListener('wheel', this.onPinch, true);
     if (this.clearBrightness) this.clearBrightness();
   }
 };
